@@ -1,0 +1,111 @@
+
+<h2 class="sr-only">5등급 평균을 9등급 소수점 둘째자리로 변환</h2>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  .wrap{padding:2rem 0;max-width:500px;font-family:var(--font-sans);}
+  .card{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:1.5rem;}
+  .field-label{font-size:13px;color:var(--color-text-secondary);text-align:center;margin-bottom:10px;}
+  .big-input{font-size:28px;font-weight:500;width:100%;text-align:center;padding:12px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-tertiary);}
+  .hint{font-size:12px;color:var(--color-text-tertiary);text-align:center;margin-top:6px;}
+  .err{color:#A32D2D;font-size:13px;margin-top:6px;display:none;text-align:center;}
+  .result{display:none;margin-top:1.5rem;text-align:center;}
+  .result.show{display:block;}
+  .g5box{display:inline-block;padding:8px 24px;border-radius:var(--border-radius-lg);font-size:14px;font-weight:500;background:#E6F1FB;color:#0C447C;}
+  .arrow{font-size:24px;color:var(--color-text-tertiary);margin:10px 0;}
+  .g9box{display:inline-block;padding:18px 40px;border-radius:var(--border-radius-lg);font-size:48px;font-weight:500;background:#EAF3DE;color:#27500A;}
+  .sub{font-size:13px;color:var(--color-text-secondary);margin-top:10px;}
+</style>
+
+<div class="wrap">
+  <div class="card">
+    <div class="field-label">전과목 평균 등급 입력 (5등급제)</div>
+    <input class="big-input" type="number" id="inp" min="1" max="5" step="0.01" placeholder="예) 2.35" oninput="onInput()" />
+    <div class="hint">1.00 ~ 5.00 사이 소수점 둘째자리까지</div>
+    <div class="err" id="err">1.00 ~ 5.00 범위를 벗어났습니다.</div>
+    <div class="result" id="result">
+      <div class="g5box" id="show5">-</div>
+      <div class="arrow">↓</div>
+      <div class="g9box" id="show9">-</div>
+      <div class="sub" id="show-sub"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// 5등급제 경계점: 1.00=0%, 2.00=10%, 3.00=24%, 4.00=66%, 5.00=90%, 5.99=100%
+// 각 등급의 시작~끝 누적 상위%
+// 1등급(1.00~1.99): 0~10%
+// 2등급(2.00~2.99): 10~24%
+// 3등급(3.00~3.99): 24~66%
+// 4등급(4.00~4.99): 66~90%
+// 5등급(5.00): 90~100%
+
+const g5map = [
+  {from:0,  to:10 },  // 1등급
+  {from:10, to:24 },  // 2등급
+  {from:24, to:66 },  // 3등급
+  {from:66, to:90 },  // 4등급
+  {from:90, to:100},  // 5등급
+];
+
+const g9map = [
+  {from:0,  to:4  },
+  {from:4,  to:11 },
+  {from:11, to:23 },
+  {from:23, to:40 },
+  {from:40, to:60 },
+  {from:60, to:77 },
+  {from:77, to:89 },
+  {from:89, to:96 },
+  {from:96, to:100},
+];
+
+// 5등급 소수 → 누적 상위%
+// 1.00 → 0%, 2.00 → 10%, 5.00 → 90%, 5.00에서 최대치는 100%
+// 소수점은 다음 등급 경계까지 선형 보간
+// 단, 5.00은 특수처리: 5등급 구간(90~100%) 시작
+function g5toPct(v) {
+  if (v >= 5) return 90 + (v - 5) * (100 - 90); // 5.00=90%, 단 v는 최대5이므로 5.00→90%
+  const intPart = Math.floor(v); // 1~4
+  const frac = v - intPart;
+  const r = g5map[intPart - 1];
+  return r.from + frac * (r.to - r.from);
+}
+
+// 누적 상위% → 9등급 소수점
+function pctToG9(pct) {
+  for (let i = 0; i < g9map.length; i++) {
+    const r = g9map[i];
+    if (pct <= r.to) {
+      const frac = (pct - r.from) / (r.to - r.from);
+      return Math.min(i + 1 + frac, 9);
+    }
+  }
+  return 9.0;
+}
+
+function onInput() {
+  const val = parseFloat(document.getElementById('inp').value);
+  const err = document.getElementById('err');
+  const res = document.getElementById('result');
+
+  if (isNaN(val)) { err.style.display='none'; res.className='result'; return; }
+  if (val < 1 || val > 5) { err.style.display='block'; res.className='result'; return; }
+  err.style.display = 'none';
+
+  // 5.00이면 9등급 끝(9.00)으로
+  let g9;
+  if (val === 5) {
+    g9 = 9.00;
+  } else {
+    const pct = g5toPct(val);
+    g9 = pctToG9(pct);
+  }
+
+  const pct = g5toPct(val);
+  document.getElementById('show5').textContent = '5등급제  ' + val.toFixed(2) + '등급';
+  document.getElementById('show9').textContent = g9.toFixed(2);
+  document.getElementById('show-sub').textContent = '9등급제  ' + g9.toFixed(2) + '등급  (누적 상위 ' + pct.toFixed(1) + '%)';
+  res.className = 'result show';
+}
+</script>
